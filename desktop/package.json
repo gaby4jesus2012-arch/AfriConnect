@@ -1,0 +1,26 @@
+{
+  "name": "@africonnect/desktop",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.cjs",
+  "description": "AfriConnect Windows Desktop Application",
+  "scripts": {
+    "dev": "electron .",
+    "build": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.africonnect.desktop",
+    "productName": "AfriConnect",
+    "win": {
+      "target": "nsis"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs"
+    ]
+  }
+}

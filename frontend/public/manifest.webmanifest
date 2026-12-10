@@ -1,0 +1,17 @@
+{
+  "name": "AfriConnect",
+  "short_name": "AfriConnect",
+  "description": "Connecting Africa. Connecting the World.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#065F46",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

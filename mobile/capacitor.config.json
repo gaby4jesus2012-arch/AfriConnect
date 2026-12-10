@@ -1,0 +1,14 @@
+{
+  "appId": "com.africonnect.app",
+  "appName": "AfriConnect",
+  "webDir": "../frontend/dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    }
+  }
+}

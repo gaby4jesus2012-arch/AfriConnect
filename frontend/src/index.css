@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --ac-emerald: #065F46;
+    --ac-emerald-light: #10B981;
+    --ac-orange: #EA580C;
+    --ac-gold: #D97706;
+    --ac-midnight: #0F172A;
+    --ac-bg: #FAF9F6;
+    --ac-surface: #FFFFFF;
+    --ac-border: #E2E8F0;
+    --ac-text: #0F172A;
+    --ac-muted: #64748B;
+  }
+
+  .dark {
+    --ac-bg: #0B1120;
+    --ac-surface: #111827;
+    --ac-border: #1E293B;
+    --ac-text: #F8FAFC;
+    --ac-muted: #94A3B8;
+  }
+
+  body {
+    background-color: var(--ac-bg);
+    color: var(--ac-text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  select {
+    color-scheme: light;
+  }
+
+  .dark select {
+    color-scheme: dark;
+    color: #F8FAFC;
+    background-color: #111827;
+  }
+
+  select option {
+    color: #0F172A;
+    background-color: #FFFFFF;
+  }
+
+  .dark select option {
+    color: #F8FAFC;
+    background-color: #111827;
+  }
+}
+
+.reduced-motion * {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+}
+
+.font-scale-large {
+  font-size: 112.5%;
+}
+
+.font-scale-xl {
+  font-size: 125%;
+}
+
+@keyframes ac-pulse-node {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  50% { transform: scale(1.2); opacity: 1; }
+}
+
+.animate-ac-node {
+  animation: ac-pulse-node 2s ease-in-out infinite;
+}
+
+/* Friendly, visible motion for profile image selection and previews. */
+.ac-upload-tile {
+  transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease, background-color 220ms ease;
+}
+.ac-upload-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--ac-emerald-light);
+  box-shadow: 0 12px 28px rgb(6 95 70 / 10%);
+}
+.ac-upload-button {
+  transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease;
+}
+.ac-upload-button:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.015);
+  filter: brightness(1.08);
+  box-shadow: 0 8px 18px rgb(6 95 70 / 18%);
+}
+.ac-upload-button:active:not(:disabled) { transform: scale(.98); }
+.ac-preview-pop { animation: ac-preview-in 260ms ease both; }
+@keyframes ac-preview-in {
+  from { opacity: .55; transform: scale(.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-upload-tile, .ac-upload-button, .ac-preview-pop { animation: none !important; transition: none !important; }
+}

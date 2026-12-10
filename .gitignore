@@ -1,0 +1,26 @@
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env.local
+
+# Local data / uploads
+backend/data/*.db
+backend/data/*.db-wal
+backend/data/*.db-shm
+backend/data/*.db-journal
+backend/uploads/*
+backend/private-verification/*
+!backend/private-verification/.gitkeep
+!backend/uploads/.gitkeep
+
+# Generated / dependencies
+node_modules/
+**/node_modules/
+**/dist/
+**/.vite/
+**/coverage/
+**/*.tsbuildinfo
+.DS_Store
+Thumbs.db
