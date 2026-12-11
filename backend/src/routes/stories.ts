@@ -18,7 +18,7 @@ router.get('/', optionalAuth, (req, res) => {
       AND (s.privacy = 'public' OR s.author_id = ? OR EXISTS (
         SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = s.author_id
       ))
-    ORDER BY s.created_at ASC
+    ORDER BY s.created_at DESC, s.rowid ASC
   `).all(req.user?.id || '', req.user?.id || '');
   res.json({ stories });
 });
