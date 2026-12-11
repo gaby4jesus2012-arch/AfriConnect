@@ -11,6 +11,8 @@ export const StoriesBar: React.FC = () => {
   const { t } = useApp();
   const [stories, setStories] = useState<StoryItem[]>([]);
   const [activeStory, setActiveStory] = useState<StoryItem | null>(null);
+  const [activeGroupItems, setActiveGroupItems] = useState<StoryItem[]>([]);
+  const [activeItemIndex, setActiveItemIndex] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [caption, setCaption] = useState('');
   const [bgColor, setBgColor] = useState('#065F46');
@@ -28,10 +30,24 @@ export const StoriesBar: React.FC = () => {
 
   useEffect(() => { void loadStories(); }, []);
 
-  const openStory = async (story: StoryItem) => {
-    setActiveStory(story);
+  const storyGroups = Object.values(stories.reduce<Record<string, StoryItem[]>>((groups, story) => {
+    const key = story.session_id || story.id;
+    (groups[key] ||= []).push(story);
+    return groups;
+  }, {}));
+
+  const markStoryViewed = async (story: StoryItem) => {
     try { await apiFetch(`/api/stories/${story.id}/view`, { method: 'POST', body: JSON.stringify({}) }); }
     catch { /* viewing remains available if view tracking fails */ }
+  };
+
+  const openStory = (story: StoryItem) => {
+    const group = storyGroups.find((items) => items.some((item) => item.id === story.id)) || [story];
+    const index = group.findIndex((item) => item.id === story.id);
+    setActiveGroupItems(group);
+    setActiveItemIndex(Math.max(0, index));
+    setActiveStory(story);
+    void markStoryViewed(story);
   };
 
   const createStory = async (event: React.FormEvent) => {
@@ -93,11 +109,24 @@ export const StoriesBar: React.FC = () => {
     });
   };
 
-  const activeIndex = activeStory ? stories.findIndex((story) => story.id === activeStory.id) : -1;
+  const activeGroupIndex = activeStory ? storyGroups.findIndex((group) => group.some((story) => story.id === activeStory.id)) : -1;
   const changeStory = (direction: -1 | 1) => {
-    const next = stories[activeIndex + direction];
-    if (next) void openStory(next);
-    else setActiveStory(null);
+    const nextItemIndex = activeItemIndex + direction;
+    if (nextItemIndex >= 0 && nextItemIndex < activeGroupItems.length) {
+      const next = activeGroupItems[nextItemIndex];
+      setActiveItemIndex(nextItemIndex);
+      setActiveStory(next);
+      void markStoryViewed(next);
+      return;
+    }
+    const nextGroup = storyGroups[activeGroupIndex + direction];
+    if (!nextGroup?.length) { setActiveStory(null); setActiveGroupItems([]); return; }
+    const nextIndex = direction > 0 ? 0 : nextGroup.length - 1;
+    const next = nextGroup[nextIndex];
+    setActiveGroupItems(nextGroup);
+    setActiveItemIndex(nextIndex);
+    setActiveStory(next);
+    void markStoryViewed(next);
   };
 
   return (
@@ -107,23 +136,26 @@ export const StoriesBar: React.FC = () => {
           <div className="w-16 h-16 rounded-2xl border-2 border-dashed border-emerald-600 flex items-center justify-center bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 group-hover:scale-105 transition"><Plus className="w-6 h-6" /></div>
           <span className="text-[11px] font-medium">{t('Add Story')}</span>
         </button>
-        {stories.map((story) => (
-          <button key={story.id} type="button" onClick={() => void openStory(story)} className="flex flex-col items-center gap-1.5 shrink-0 group">
+        {storyGroups.map((group) => {
+          const story = group[0];
+          return (
+          <button key={story.session_id || story.id} type="button" onClick={() => openStory(story)} className="flex flex-col items-center gap-1.5 shrink-0 group">
             <div className="w-16 h-16 rounded-2xl p-0.5 bg-gradient-to-tr from-emerald-600 via-amber-500 to-orange-600 group-hover:scale-105 transition">
               <div style={{ backgroundColor: story.bg_color || '#065F46' }} className="w-full h-full rounded-[14px] overflow-hidden flex items-center justify-center text-white text-xs font-bold p-1 text-center">
                 {story.media_url ? <img src={story.media_url} alt={story.author_name} loading="lazy" className="w-full h-full object-cover" /> : story.author_name.slice(0, 2).toUpperCase()}
               </div>
             </div>
-            <span className="text-[11px] font-medium max-w-16 truncate">{story.author_name.split(' ')[0]}</span>
+            <span className="text-[11px] font-medium max-w-16 truncate">{story.author_name.split(' ')[0]}{group.length > 1 ? ` · ${group.length}` : ''}</span>
           </button>
-        ))}
+          );
+        })}
       </div>
 
       {activeStory && (
         <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
           <div style={{ backgroundColor: activeStory.bg_color || '#065F46' }} className="relative w-full max-w-sm h-[min(82dvh,640px)] rounded-3xl overflow-hidden text-white flex flex-col justify-between p-5 shadow-2xl">
             <div>
-              <div className="h-1 bg-white/30 rounded-full overflow-hidden mb-3"><div className="h-full bg-white w-full" /></div>
+              <div className="h-1 bg-white/30 rounded-full overflow-hidden mb-3"><div className="h-full bg-white" style={{ width: `${(activeItemIndex + 1) / Math.max(1, activeGroupItems.length) * 100}%` }} /></div>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center font-bold text-xs">{activeStory.author_name.slice(0, 2).toUpperCase()}</div>
@@ -132,11 +164,11 @@ export const StoriesBar: React.FC = () => {
                 <button type="button" onClick={() => setActiveStory(null)} className="p-1.5 rounded-full bg-black/30"><X className="w-5 h-5" /></button>
               </div>
             </div>
-            {activeStory.media_url && <img src={activeStory.media_url} alt={t('Story')} className="max-h-[58%] max-w-full object-contain rounded-xl mx-auto" />}
+            {activeStory.media_url && <img src={activeStory.media_url} alt={t('Story')} className="max-h-[58%] max-w-full object-contain rounded-xl mx-auto" loading="lazy" />}
             <div className="bg-black/30 backdrop-blur-sm rounded-2xl p-4 text-center"><p className="text-base font-medium leading-snug">{activeStory.caption}</p></div>
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-between px-2">
-              <button type="button" aria-label={t('Previous story')} onClick={() => changeStory(-1)} disabled={activeIndex <= 0} className="p-2 rounded-full bg-black/40 disabled:opacity-20"><ChevronLeft /></button>
-              <button type="button" aria-label={t('Next story')} onClick={() => changeStory(1)} disabled={activeIndex >= stories.length - 1} className="p-2 rounded-full bg-black/40 disabled:opacity-20"><ChevronRight /></button>
+              <button type="button" aria-label={t('Previous story')} onClick={() => changeStory(-1)} disabled={activeGroupIndex <= 0 && activeItemIndex <= 0} className="p-2 rounded-full bg-black/40 disabled:opacity-20"><ChevronLeft /></button>
+              <button type="button" aria-label={t('Next story')} onClick={() => changeStory(1)} disabled={activeGroupIndex >= storyGroups.length - 1 && activeItemIndex >= activeGroupItems.length - 1} className="p-2 rounded-full bg-black/40 disabled:opacity-20"><ChevronRight /></button>
             </div>
           </div>
         </div>
