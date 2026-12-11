@@ -215,6 +215,17 @@ router.post('/support/tickets/:id/escalate', requireAuth, (req, res) => {
   res.json({ status: 'escalated' });
 });
 
+router.post('/support/tickets/:id/assign', requireAuth, requireAdmin, (req, res) => {
+  const ticketId = String(req.params.id);
+  const ticket = db.prepare('SELECT id FROM support_tickets WHERE id = ?').get(ticketId);
+  if (!ticket) { res.status(404).json({ error: 'Support ticket not found.' }); return; }
+  db.prepare("UPDATE support_tickets SET assigned_admin_id = ?, status = 'in_progress', updated_at = datetime('now') WHERE id = ?")
+    .run(req.user!.id, ticketId);
+  db.prepare('INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(uuidv4(), req.user!.id, 'assign_support_ticket', 'support_ticket', ticketId, JSON.stringify({ assignedAdminId: req.user!.id }));
+  res.json({ ok: true, assigned_admin_id: req.user!.id, status: 'in_progress' });
+});
+
 router.post('/support/tickets/:id/reply', requireAuth, (req, res) => {
   const { content } = req.body;
   const isStaff = ['admin', 'owner', 'moderator'].includes(req.user!.role);
@@ -230,6 +241,68 @@ router.post('/support/tickets/:id/reply', requireAuth, (req, res) => {
     db.prepare("UPDATE support_tickets SET status = 'in_progress', assigned_admin_id = ?, updated_at = datetime('now') WHERE id = ?")
       .run(req.user!.id, String(req.params.id));
   }
+  res.json({ ok: true });
+});
+
+// --- PLATFORM ANNOUNCEMENTS ---
+router.get('/announcements', requireAuth, (req, res) => {
+  const announcements = db.prepare(`
+    SELECT a.*, u.username AS author_username
+    FROM announcements a LEFT JOIN users u ON u.id = a.created_by
+    WHERE a.is_published = 1 AND (
+      a.audience = 'all' OR
+      (a.audience = 'users' AND ? = 'user') OR
+      (a.audience = 'staff' AND ? IN ('admin','owner','moderator'))
+    )
+    ORDER BY a.created_at DESC LIMIT 20
+  `).all(req.user!.role, req.user!.role);
+  res.json({ announcements });
+});
+
+router.get('/admin/announcements', requireAuth, requireOwner, (_req, res) => {
+  const announcements = db.prepare('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 100').all();
+  res.json({ announcements });
+});
+
+router.post('/admin/announcements', requireAuth, requireOwner, (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, 120);
+  const body = String(req.body?.body || '').trim().slice(0, 5000);
+  const audience = String(req.body?.audience || 'all');
+  const isPublished = req.body?.isPublished !== false;
+  if (!title || !body || !['all','users','staff'].includes(audience)) {
+    res.status(400).json({ error: 'Enter a title, message, and valid audience.' }); return;
+  }
+  const id = uuidv4();
+  db.prepare('INSERT INTO announcements (id,title,body,audience,is_published,created_by) VALUES (?,?,?,?,?,?)')
+    .run(id, title, body, audience, isPublished ? 1 : 0, req.user!.id);
+  db.prepare('INSERT INTO audit_logs (id,actor_id,action,target_type,target_id,details_json) VALUES (?,?,?,?,?,?)')
+    .run(uuidv4(), req.user!.id, 'create_announcement', 'announcement', id, JSON.stringify({ title, audience, isPublished }));
+  res.status(201).json({ id });
+});
+
+router.put('/admin/announcements/:id', requireAuth, requireOwner, (req, res) => {
+  const id = String(req.params.id);
+  const title = String(req.body?.title || '').trim().slice(0, 120);
+  const body = String(req.body?.body || '').trim().slice(0, 5000);
+  const audience = String(req.body?.audience || 'all');
+  const isPublished = req.body?.isPublished !== false;
+  if (!title || !body || !['all','users','staff'].includes(audience)) {
+    res.status(400).json({ error: 'Enter a title, message, and valid audience.' }); return;
+  }
+  const result = db.prepare("UPDATE announcements SET title=?, body=?, audience=?, is_published=?, updated_at=datetime('now') WHERE id=?")
+    .run(title, body, audience, isPublished ? 1 : 0, id);
+  if (!result.changes) { res.status(404).json({ error: 'Announcement not found.' }); return; }
+  db.prepare('INSERT INTO audit_logs (id,actor_id,action,target_type,target_id,details_json) VALUES (?,?,?,?,?,?)')
+    .run(uuidv4(), req.user!.id, 'update_announcement', 'announcement', id, JSON.stringify({ title, audience, isPublished }));
+  res.json({ ok: true });
+});
+
+router.delete('/admin/announcements/:id', requireAuth, requireOwner, (req, res) => {
+  const id = String(req.params.id);
+  const result = db.prepare('DELETE FROM announcements WHERE id = ?').run(id);
+  if (!result.changes) { res.status(404).json({ error: 'Announcement not found.' }); return; }
+  db.prepare('INSERT INTO audit_logs (id,actor_id,action,target_type,target_id,details_json) VALUES (?,?,?,?,?,?)')
+    .run(uuidv4(), req.user!.id, 'delete_announcement', 'announcement', id, '{}');
   res.json({ ok: true });
 });
 
