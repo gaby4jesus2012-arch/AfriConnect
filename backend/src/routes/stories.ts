@@ -51,14 +51,19 @@ router.post('/', requireAuth, (req, res) => {
     VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+24 hours'))
   `);
   const ids: string[] = [];
-  const transaction = db.transaction(() => {
+  try {
+    db.exec('BEGIN IMMEDIATE');
     for (const item of items) {
       const id = uuidv4();
       insert.run(id, req.user!.id, item.mediaUrl, item.mediaType, String(caption).trim(), bgColor, privacy);
       ids.push(id);
     }
-  });
-  transaction();
+    db.exec('COMMIT');
+  } catch {
+    try { db.exec('ROLLBACK'); } catch { /* transaction already rolled back */ }
+    res.status(500).json({ error: 'Could not publish this story session. No story items were saved.' });
+    return;
+  }
 
   const placeholders = ids.map(() => '?').join(',');
   const created = db.prepare(`
@@ -68,7 +73,7 @@ router.post('/', requireAuth, (req, res) => {
            0 as views_count
     FROM stories s JOIN users u ON u.id = s.author_id
     WHERE s.id IN (${placeholders})
-    ORDER BY s.created_at ASC
+    ORDER BY s.created_at ASC, s.rowid ASC
   `).all(...ids);
   res.status(201).json({ stories: created, count: created.length });
 });
