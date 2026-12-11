@@ -124,6 +124,7 @@ export interface StoryItem {
   author_owner_badge: number;
   media_url: string;
   media_type: string;
+  session_id?: string;
   caption: string;
   bg_color: string;
   privacy: string;
