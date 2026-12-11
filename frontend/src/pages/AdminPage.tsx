@@ -21,6 +21,11 @@ export const AdminPage: React.FC = () => {
   const [supportReplies, setSupportReplies] = useState<Record<string, string>>({});
   const [supportMessage, setSupportMessage] = useState('');
   const [userSearch, setUserSearch] = useState('');
+  const [announcements, setAnnouncements] = useState<any[]>([]);
+  const [announcementTitle, setAnnouncementTitle] = useState('');
+  const [announcementBody, setAnnouncementBody] = useState('');
+  const [announcementAudience, setAnnouncementAudience] = useState('all');
+  const [announcementMessage, setAnnouncementMessage] = useState('');
   const isOwner = user?.role === 'owner';
 
   const refreshEligibility = async () => {
@@ -36,11 +41,15 @@ export const AdminPage: React.FC = () => {
     try {
       const res = await apiFetch('/api/admin/overview');
       setData(res);
+      if (['admin', 'owner', 'moderator'].includes(user?.role || '')) {
+        const support = await apiFetch<{ tickets: any[] }>('/api/support/tickets?all=1');
+        setSupportTickets(support.tickets);
+      }
       if (user?.role === 'owner') {
         const eligible = await apiFetch<{ eligible: any[] }>('/api/admin/verification-eligible');
         setEligibleUsers(eligible.eligible);
-        const support = await apiFetch<{ tickets: any[] }>('/api/support/tickets?all=1');
-        setSupportTickets(support.tickets);
+        const announcementData = await apiFetch<{ announcements: any[] }>('/api/admin/announcements');
+        setAnnouncements(announcementData.announcements);
       }
       if (user?.role === 'owner') {
         const testing = await apiFetch<{ targets: any[] }>('/api/admin/test-follower-targets');
@@ -152,18 +161,45 @@ export const AdminPage: React.FC = () => {
       )}
 
       {/* Owner support desk */}
-      {isOwner && (
+      {['admin', 'owner', 'moderator'].includes(user?.role || '') && (
         <section className="bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-900 rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2"><div><h2 className="font-bold text-sm">{t('Owner Support Desk')}</h2><p className="text-xs text-slate-500 mt-1">{t('Escalated customer issues and conversations that need a human decision.')}</p></div><span className="rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 px-3 py-1 text-xs font-bold">{supportTickets.filter((ticket: any) => ['escalated','in_progress'].includes(ticket.status)).length} {t('active')}</span></div>
           {supportTickets.filter((t: any) => ['escalated','in_progress'].includes(t.status)).length === 0 ? <p className="text-xs text-slate-500 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 p-4 text-center">No escalated support tickets right now.</p> : supportTickets.filter((t: any) => ['escalated','in_progress'].includes(t.status)).map((ticket: any) => (
             <article key={ticket.id} className="rounded-xl border border-slate-100 dark:border-slate-800 p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2"><div className="font-bold text-sm">{ticket.subject} <span className="text-[10px] text-slate-500 font-normal">{ticket.ticket_number}</span></div><span className="text-[10px] uppercase font-bold text-amber-700">{ticket.status.replaceAll('_',' ')}</span></div>
               <div className="text-xs text-slate-500">@{ticket.username || 'user'} · {ticket.category} · Updated {new Date(ticket.updated_at + 'Z').toLocaleString()}</div>
+              <div className="flex flex-wrap items-center gap-2 text-xs"><span className="text-slate-500">Assigned: {ticket.assigned_admin_id || 'Unassigned'}</span><button type="button" onClick={async () => { try { await apiFetch(`/api/support/tickets/${ticket.id}/assign`, { method: 'POST', body: JSON.stringify({}) }); setSupportMessage(`Ticket ${ticket.ticket_number} assigned to you.`); const support = await apiFetch<{ tickets: any[] }>('/api/support/tickets?all=1'); setSupportTickets(support.tickets); } catch (e) { setSupportMessage(e instanceof Error ? e.message : 'Could not assign ticket.'); } }} className="rounded-lg border border-sky-200 px-3 py-1.5 font-semibold">Assign to me</button></div>
               <textarea rows={2} value={supportReplies[ticket.id] || ''} onChange={(e) => setSupportReplies((old) => ({ ...old, [ticket.id]: e.target.value }))} placeholder="Write a reply as AfriConnect support…" className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent p-2 text-xs" />
               <button type="button" disabled={!supportReplies[ticket.id]?.trim()} onClick={async () => { try { await apiFetch(`/api/support/tickets/${ticket.id}/reply`, { method: 'POST', body: JSON.stringify({ content: supportReplies[ticket.id].trim() }) }); setSupportReplies((old) => ({ ...old, [ticket.id]: '' })); setSupportMessage(`Reply sent to ${ticket.ticket_number}.`); const support = await apiFetch<{ tickets: any[] }>('/api/support/tickets?all=1'); setSupportTickets(support.tickets); } catch (e) { setSupportMessage(e instanceof Error ? e.message : 'Could not send support reply.'); } }} className="rounded-lg bg-sky-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Send support reply</button>
             </article>
           ))}
           {supportMessage && <p role="status" className="text-xs text-sky-700">{supportMessage}</p>}
+        </section>
+      )}
+
+      {isOwner && (
+        <section className="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900 rounded-2xl p-5 space-y-4">
+          <div><h2 className="font-bold text-sm">Platform Announcements</h2><p className="text-xs text-slate-500 mt-1">Publish updates for everyone, regular users, or staff. All changes are audited.</p></div>
+          <form className="space-y-2" onSubmit={async (event) => {
+            event.preventDefault(); setAnnouncementMessage('');
+            try {
+              await apiFetch('/api/admin/announcements', { method: 'POST', body: JSON.stringify({ title: announcementTitle, body: announcementBody, audience: announcementAudience, isPublished: true }) });
+              setAnnouncementTitle(''); setAnnouncementBody('');
+              const result = await apiFetch<{ announcements: any[] }>('/api/admin/announcements'); setAnnouncements(result.announcements);
+              setAnnouncementMessage('Announcement published.');
+            } catch (err) { setAnnouncementMessage(err instanceof Error ? err.message : 'Could not publish announcement.'); }
+          }}>
+            <input required maxLength={120} value={announcementTitle} onChange={(e) => setAnnouncementTitle(e.target.value)} placeholder="Announcement title" className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent p-2 text-xs" />
+            <textarea required maxLength={5000} rows={3} value={announcementBody} onChange={(e) => setAnnouncementBody(e.target.value)} placeholder="Write the announcement…" className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent p-2 text-xs" />
+            <div className="flex flex-wrap gap-2"><select value={announcementAudience} onChange={(e) => setAnnouncementAudience(e.target.value)} className="rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent p-2 text-xs"><option value="all">Everyone</option><option value="users">Users only</option><option value="staff">Staff only</option></select><button type="submit" disabled={!announcementTitle.trim() || !announcementBody.trim()} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Publish announcement</button></div>
+          </form>
+          <div className="space-y-2">{announcements.map((announcement: any) => (
+            <article key={announcement.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1"><div className="font-semibold text-sm">{announcement.title}</div><p className="text-xs text-slate-500 whitespace-pre-wrap mt-1">{announcement.body}</p><div className="text-[10px] text-slate-400 mt-2">{announcement.audience} · {announcement.is_published ? 'Published' : 'Draft'}</div></div>
+              <div className="flex gap-2"><button type="button" onClick={async () => { const next = !announcement.is_published; try { await apiFetch(`/api/admin/announcements/${announcement.id}`, { method: 'PUT', body: JSON.stringify({ title: announcement.title, body: announcement.body, audience: announcement.audience, isPublished: next }) }); const result = await apiFetch<{ announcements: any[] }>('/api/admin/announcements'); setAnnouncements(result.announcements); } catch (err) { setAnnouncementMessage(err instanceof Error ? err.message : 'Could not update announcement.'); } }} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs">{announcement.is_published ? 'Unpublish' : 'Publish'}</button><button type="button" onClick={async () => { if (!window.confirm('Delete this announcement?')) return; try { await apiFetch(`/api/admin/announcements/${announcement.id}`, { method: 'DELETE' }); setAnnouncements((old) => old.filter((item) => item.id !== announcement.id)); } catch (err) { setAnnouncementMessage(err instanceof Error ? err.message : 'Could not delete announcement.'); } }} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs text-red-600">Delete</button></div>
+            </article>
+          ))}</div>
+          {announcementMessage && <p role="status" className="text-xs text-emerald-600">{announcementMessage}</p>}
         </section>
       )}
 
