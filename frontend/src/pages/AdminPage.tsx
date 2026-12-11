@@ -20,6 +20,7 @@ export const AdminPage: React.FC = () => {
   const [supportTickets, setSupportTickets] = useState<any[]>([]);
   const [supportReplies, setSupportReplies] = useState<Record<string, string>>({});
   const [supportMessage, setSupportMessage] = useState('');
+  const [userSearch, setUserSearch] = useState('');
   const isOwner = user?.role === 'owner';
 
   const refreshEligibility = async () => {
@@ -92,6 +93,16 @@ export const AdminPage: React.FC = () => {
           </div>
         ))}
       </div>
+
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2"><h2 className="font-bold text-sm">Platform activity</h2><button type="button" onClick={() => void load()} className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700"><RefreshCw className="w-3.5 h-3.5" /> Refresh</button></div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3"><div className="text-slate-500">Videos</div><div className="text-lg font-extrabold">{Number(data.stats.videos || 0).toLocaleString()}</div></div>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3"><div className="text-slate-500">AfriShorts</div><div className="text-lg font-extrabold">{Number(data.stats.shorts || 0).toLocaleString()}</div></div>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3"><div className="text-slate-500">Active users · 30d</div><div className="text-lg font-extrabold">{Number(data.stats.active_users || 0).toLocaleString()}</div></div>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3"><div className="text-slate-500">New users · 7d</div><div className="text-lg font-extrabold">{Number(data.stats.new_users_7d || 0).toLocaleString()}</div></div>
+        </div>
+      </section>
 
       {/* Owner identity and verification controls */}
       {isOwner && (
@@ -253,6 +264,7 @@ export const AdminPage: React.FC = () => {
       {/* User & Verification Management */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
         <h2 className="font-bold text-sm flex items-center gap-1.5"><Users className="w-4 h-4 text-emerald-600" /> {t('Users & Verification')}</h2>
+        <input value={userSearch} onChange={(event) => setUserSearch(event.target.value)} placeholder="Search username, name, email or country…" className="w-full sm:max-w-md px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-xs" />
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead>
@@ -266,13 +278,16 @@ export const AdminPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {data.users.map((u: any) => (
+              {data.users.filter((u: any) => `${u.username} ${u.display_name} ${u.email} ${u.country_code}`.toLowerCase().includes(userSearch.trim().toLowerCase())).map((u: any) => (
                 <tr key={u.id}>
                   <td className="py-2.5 font-semibold flex items-center gap-1">
                     @{u.username}
                     <VerificationBadges verificationType={u.verification_type} ownerBadge={u.owner_badge} />
                   </td>
-                  <td className="py-2.5">{u.role}{u.is_test_account ? ' · TEST' : ''}</td>
+                  <td className="py-2.5">
+                    {isOwner && u.role !== 'owner' && !u.owner_badge ? <select value={u.role} onChange={async (event) => { try { await apiFetch(`/api/admin/users/${u.id}/role`, { method: 'POST', body: JSON.stringify({ role: event.target.value }) }); await load(); } catch (err) { setActionMessage(err instanceof Error ? err.message : 'Could not update role.'); } }} className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent"><option value="user">user</option><option value="moderator">moderator</option><option value="admin">admin</option></select> : <span>{u.role}</span>}
+                    {u.is_test_account ? ' · TEST' : ''}
+                  </td>
                   <td className="py-2.5 tabular-nums">{Number(u.followers_count ?? 0).toLocaleString()}</td>
                   {isOwner && <td className="py-2.5 tabular-nums">{Number(u.verification_target_count || 0).toLocaleString()}</td>}
                   <td className="py-2.5">
