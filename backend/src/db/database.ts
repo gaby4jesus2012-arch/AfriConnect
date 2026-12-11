@@ -68,6 +68,7 @@ export function initializeDatabase(): void {
       public_id TEXT UNIQUE NOT NULL,
       username TEXT UNIQUE NOT NULL,
       email TEXT UNIQUE,
+      supabase_id TEXT DEFAULT '',
       phone TEXT UNIQUE,
       password_hash TEXT NOT NULL,
       display_name TEXT NOT NULL,
