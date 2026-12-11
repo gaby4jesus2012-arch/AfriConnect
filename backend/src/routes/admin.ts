@@ -241,6 +241,11 @@ router.get('/admin/overview', requireAuth, requireAdmin, (_req, res) => {
     communities: (db.prepare('SELECT COUNT(*) as c FROM communities').get() as { c: number }).c,
     businesses: (db.prepare('SELECT COUNT(*) as c FROM businesses').get() as { c: number }).c,
     listings: (db.prepare('SELECT COUNT(*) as c FROM marketplace_listings').get() as { c: number }).c,
+    videos: (db.prepare("SELECT COUNT(*) as c FROM posts WHERE is_draft = 0 AND post_type = 'video'").get() as { c: number }).c,
+    shorts: (db.prepare("SELECT COUNT(*) as c FROM posts WHERE is_draft = 0 AND post_type = 'short'").get() as { c: number }).c,
+    stories: (db.prepare("SELECT COUNT(*) as c FROM stories WHERE expires_at > datetime('now') OR is_highlight = 1").get() as { c: number }).c,
+    active_users: (db.prepare("SELECT COUNT(*) as c FROM users WHERE status = 'active' AND last_seen_at >= datetime('now', '-30 days')").get() as { c: number }).c,
+    new_users_7d: (db.prepare("SELECT COUNT(*) as c FROM users WHERE created_at >= datetime('now', '-7 days')").get() as { c: number }).c,
     pending_reports: (db.prepare("SELECT COUNT(*) as c FROM reports WHERE status = 'pending'").get() as { c: number }).c,
     escalated_tickets: (db.prepare("SELECT COUNT(*) as c FROM support_tickets WHERE status = 'escalated'").get() as { c: number }).c,
   };
@@ -331,6 +336,24 @@ router.delete('/admin/test-followers/:userId', requireAuth, requireOwner, (req, 
   db.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'user', ?, ?)")
     .run(uuidv4(), req.user!.id, 'clear_virtual_test_followers', targetUserId, JSON.stringify({ removed: target.test_follower_count }));
   res.json({ ok: true, username: target.username, removed: target.test_follower_count, test_followers: 0 });
+});
+
+router.post('/admin/users/:id/role', requireAuth, requireOwner, (req, res) => {
+  const targetId = String(req.params.id);
+  const role = String(req.body?.role || '');
+  if (!['user', 'moderator', 'admin'].includes(role)) {
+    res.status(400).json({ error: 'Choose user, moderator, or admin. Owner access cannot be delegated.' });
+    return;
+  }
+  const target = db.prepare('SELECT id, role, owner_badge FROM users WHERE id = ?').get(targetId) as { id: string; role: string; owner_badge: number } | undefined;
+  if (!target || target.role === 'owner' || target.owner_badge === 1 || targetId === req.user!.id) {
+    res.status(403).json({ error: 'The platform owner account cannot be changed here.' });
+    return;
+  }
+  db.prepare("UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?").run(role, targetId);
+  db.prepare('INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, \'user\', ?, ?)')
+    .run(uuidv4(), req.user!.id, 'change_user_role', targetId, JSON.stringify({ previousRole: target.role, role }));
+  res.json({ ok: true, role });
 });
 
 router.post('/admin/users/:id/status', requireAuth, requireStrictAdmin, (req, res) => {
