@@ -15,9 +15,9 @@ router.get('/', optionalAuth, (req, res) => {
     FROM stories s
     JOIN users u ON u.id = s.author_id
     WHERE (s.expires_at > datetime('now') OR s.is_highlight = 1)
-      AND (s.privacy = 'public' OR s.author_id = ? OR EXISTS (
+      AND (s.privacy = 'public' OR s.author_id = ? OR (s.privacy = 'followers' AND EXISTS (
         SELECT 1 FROM follows f WHERE f.follower_id = ? AND f.following_id = s.author_id
-      ))
+      )))
     ORDER BY s.created_at DESC, s.rowid ASC
   `).all(req.user?.id || '', req.user?.id || '');
   res.json({ stories });
