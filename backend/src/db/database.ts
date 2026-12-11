@@ -573,6 +573,19 @@ export function initializeDatabase(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS announcements (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      audience TEXT NOT NULL DEFAULT 'all' CHECK (audience IN ('all', 'users', 'staff')),
+      is_published INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_announcements_published
+      ON announcements(is_published, created_at DESC);
+
     CREATE TABLE IF NOT EXISTS feature_flags (
       key TEXT PRIMARY KEY,
       enabled INTEGER NOT NULL DEFAULT 1,
