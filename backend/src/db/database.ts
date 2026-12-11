@@ -29,6 +29,7 @@ export function initializeDatabase(): void {
   try { db.exec("ALTER TABLE users ADD COLUMN notify_social INTEGER NOT NULL DEFAULT 1"); } catch { /* already exists */ }
   try { db.exec("ALTER TABLE users ADD COLUMN notify_live INTEGER NOT NULL DEFAULT 1"); } catch { /* already exists */ }
   try { db.exec("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1"); } catch { /* already exists */ }
+  try { db.exec("ALTER TABLE stories ADD COLUMN session_id TEXT DEFAULT ''"); } catch { /* created later or already exists */ }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS email_verification_challenges (
@@ -272,6 +273,7 @@ export function initializeDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS stories (
       id TEXT PRIMARY KEY,
+      session_id TEXT DEFAULT '',
       author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       media_url TEXT DEFAULT '',
       media_type TEXT NOT NULL DEFAULT 'text', -- 'text' | 'image' | 'video'
@@ -284,6 +286,7 @@ export function initializeDatabase(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_stories_expires ON stories(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_stories_session ON stories(session_id);
 
     CREATE TABLE IF NOT EXISTS story_views (
       story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
