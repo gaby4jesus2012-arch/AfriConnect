@@ -47,15 +47,16 @@ router.post('/', requireAuth, (req, res) => {
   }
 
   const insert = db.prepare(`
-    INSERT INTO stories (id, author_id, media_url, media_type, caption, bg_color, privacy, expires_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+24 hours'))
+    INSERT INTO stories (id, session_id, author_id, media_url, media_type, caption, bg_color, privacy, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', '+24 hours'))
   `);
   const ids: string[] = [];
+  const sessionId = uuidv4();
   try {
     db.exec('BEGIN IMMEDIATE');
     for (const item of items) {
       const id = uuidv4();
-      insert.run(id, req.user!.id, item.mediaUrl, item.mediaType, String(caption).trim(), bgColor, privacy);
+      insert.run(id, sessionId, req.user!.id, item.mediaUrl, item.mediaType, String(caption).trim(), bgColor, privacy);
       ids.push(id);
     }
     db.exec('COMMIT');
