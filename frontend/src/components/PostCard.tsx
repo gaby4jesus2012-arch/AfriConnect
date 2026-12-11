@@ -344,7 +344,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onRefresh }) => {
               {post.media.map((m, idx) => (
                 <div key={idx} className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800">
                   {m.mimeType.startsWith('video/') ? (
-                    <video src={m.url} controls className="w-full max-h-96 object-contain" preload="metadata" />
+                    <video src={m.url} poster={m.thumbnailUrl || undefined} controls className="w-full max-h-96 object-contain" preload="metadata" />
                   ) : m.mimeType.startsWith('audio/') ? (
                     <div className="p-3">
                       <audio src={m.url} controls className="w-full" />
