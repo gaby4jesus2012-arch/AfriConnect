@@ -73,7 +73,7 @@ export interface Post {
   country_code: string;
   location_label: string;
   hashtags: string[];
-  media: Array<{ url: string; mimeType: string; name?: string }>;
+  media: Array<{ url: string; mimeType: string; name?: string; thumbnailUrl?: string }>;
   link_url: string;
   link_title: string;
   reactions: Record<string, number>;
