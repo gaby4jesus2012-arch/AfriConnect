@@ -29,6 +29,7 @@ export function initializeDatabase(): void {
   try { db.exec("ALTER TABLE users ADD COLUMN notify_social INTEGER NOT NULL DEFAULT 1"); } catch { /* already exists */ }
   try { db.exec("ALTER TABLE users ADD COLUMN notify_live INTEGER NOT NULL DEFAULT 1"); } catch { /* already exists */ }
   try { db.exec("ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 1"); } catch { /* already exists */ }
+  try { db.exec("ALTER TABLE stories ADD COLUMN session_id TEXT DEFAULT ''"); } catch { /* created later or already exists */ }
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS email_verification_challenges (
@@ -67,6 +68,7 @@ export function initializeDatabase(): void {
       public_id TEXT UNIQUE NOT NULL,
       username TEXT UNIQUE NOT NULL,
       email TEXT UNIQUE,
+      supabase_id TEXT DEFAULT '',
       phone TEXT UNIQUE,
       password_hash TEXT NOT NULL,
       display_name TEXT NOT NULL,
@@ -272,6 +274,7 @@ export function initializeDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS stories (
       id TEXT PRIMARY KEY,
+      session_id TEXT DEFAULT '',
       author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       media_url TEXT DEFAULT '',
       media_type TEXT NOT NULL DEFAULT 'text', -- 'text' | 'image' | 'video'
@@ -284,6 +287,7 @@ export function initializeDatabase(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_stories_expires ON stories(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_stories_session ON stories(session_id);
 
     CREATE TABLE IF NOT EXISTS story_views (
       story_id TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
@@ -569,6 +573,19 @@ export function initializeDatabase(): void {
       details_json TEXT DEFAULT '{}',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS announcements (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      audience TEXT NOT NULL DEFAULT 'all' CHECK (audience IN ('all', 'users', 'staff')),
+      is_published INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_announcements_published
+      ON announcements(is_published, created_at DESC);
 
     CREATE TABLE IF NOT EXISTS feature_flags (
       key TEXT PRIMARY KEY,

@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import {
   Bell, Briefcase, Compass, Film, Globe2, Home, LogOut, MessageSquare,
   Search, Settings, ShieldCheck, ShoppingBag, Sparkles, User as UserIcon, Wifi, ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
+import { apiFetch } from './services/api';
 import { AfriConnectLogo, VerificationBadges } from './components/BrandLogo';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
@@ -25,7 +26,16 @@ import { AdminPage } from './pages/AdminPage';
 
 const AppShell: React.FC = () => {
   const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => localStorage.getItem('ac_main_sidebar') !== 'collapsed');
+  const [announcements, setAnnouncements] = useState<any[]>([]);
   const { user, loadingAuth, lowDataMode, setLowDataMode, unreadNotifications, logout, t } = useApp();
+  useEffect(() => {
+    if (!user || Number(user.email_verified ?? 1) === 0) { setAnnouncements([]); return; }
+    let active = true;
+    apiFetch<{ announcements: any[] }>('/api/announcements')
+      .then((result) => { if (active) setAnnouncements(result.announcements || []); })
+      .catch(() => { if (active) setAnnouncements([]); });
+    return () => { active = false; };
+  }, [user?.id, user?.role]);
 
   if (loadingAuth) {
     return (
@@ -119,6 +129,17 @@ const AppShell: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {announcements.length > 0 && (
+        <section aria-label="AfriConnect announcements" className="mx-3 sm:mx-4 lg:mx-5 mt-3 space-y-2">
+          {announcements.map((announcement: any) => (
+            <article key={announcement.id} className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-4 py-3">
+              <div className="text-xs font-extrabold text-amber-900 dark:text-amber-200">{announcement.title}</div>
+              <p className="text-xs text-amber-900/80 dark:text-amber-100/80 mt-1 whitespace-pre-wrap">{announcement.body}</p>
+            </article>
+          ))}
+        </section>
+      )}
 
       {/* Main Container */}
       <div className={`w-full max-w-none mx-0 px-2.5 sm:px-3 lg:px-4 xl:px-5 pt-3 sm:pt-4 grid grid-cols-1 md:grid-cols-[var(--ac-sidebar-width)_minmax(0,1fr)] gap-3 sm:gap-4 lg:gap-5 ${sidebarExpanded ? 'sidebar-expanded' : 'sidebar-collapsed'}`} style={{ '--ac-sidebar-width': sidebarExpanded ? 'minmax(176px, 208px)' : '64px' } as React.CSSProperties}>

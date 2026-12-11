@@ -215,6 +215,17 @@ router.post('/support/tickets/:id/escalate', requireAuth, (req, res) => {
   res.json({ status: 'escalated' });
 });
 
+router.post('/support/tickets/:id/assign', requireAuth, requireAdmin, (req, res) => {
+  const ticketId = String(req.params.id);
+  const ticket = db.prepare('SELECT id FROM support_tickets WHERE id = ?').get(ticketId);
+  if (!ticket) { res.status(404).json({ error: 'Support ticket not found.' }); return; }
+  db.prepare("UPDATE support_tickets SET assigned_admin_id = ?, status = 'in_progress', updated_at = datetime('now') WHERE id = ?")
+    .run(req.user!.id, ticketId);
+  db.prepare('INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(uuidv4(), req.user!.id, 'assign_support_ticket', 'support_ticket', ticketId, JSON.stringify({ assignedAdminId: req.user!.id }));
+  res.json({ ok: true, assigned_admin_id: req.user!.id, status: 'in_progress' });
+});
+
 router.post('/support/tickets/:id/reply', requireAuth, (req, res) => {
   const { content } = req.body;
   const isStaff = ['admin', 'owner', 'moderator'].includes(req.user!.role);
@@ -233,6 +244,68 @@ router.post('/support/tickets/:id/reply', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
+// --- PLATFORM ANNOUNCEMENTS ---
+router.get('/announcements', requireAuth, (req, res) => {
+  const announcements = db.prepare(`
+    SELECT a.*, u.username AS author_username
+    FROM announcements a LEFT JOIN users u ON u.id = a.created_by
+    WHERE a.is_published = 1 AND (
+      a.audience = 'all' OR
+      (a.audience = 'users' AND ? = 'user') OR
+      (a.audience = 'staff' AND ? IN ('admin','owner','moderator'))
+    )
+    ORDER BY a.created_at DESC LIMIT 20
+  `).all(req.user!.role, req.user!.role);
+  res.json({ announcements });
+});
+
+router.get('/admin/announcements', requireAuth, requireOwner, (_req, res) => {
+  const announcements = db.prepare('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 100').all();
+  res.json({ announcements });
+});
+
+router.post('/admin/announcements', requireAuth, requireOwner, (req, res) => {
+  const title = String(req.body?.title || '').trim().slice(0, 120);
+  const body = String(req.body?.body || '').trim().slice(0, 5000);
+  const audience = String(req.body?.audience || 'all');
+  const isPublished = req.body?.isPublished !== false;
+  if (!title || !body || !['all','users','staff'].includes(audience)) {
+    res.status(400).json({ error: 'Enter a title, message, and valid audience.' }); return;
+  }
+  const id = uuidv4();
+  db.prepare('INSERT INTO announcements (id,title,body,audience,is_published,created_by) VALUES (?,?,?,?,?,?)')
+    .run(id, title, body, audience, isPublished ? 1 : 0, req.user!.id);
+  db.prepare('INSERT INTO audit_logs (id,actor_id,action,target_type,target_id,details_json) VALUES (?,?,?,?,?,?)')
+    .run(uuidv4(), req.user!.id, 'create_announcement', 'announcement', id, JSON.stringify({ title, audience, isPublished }));
+  res.status(201).json({ id });
+});
+
+router.put('/admin/announcements/:id', requireAuth, requireOwner, (req, res) => {
+  const id = String(req.params.id);
+  const title = String(req.body?.title || '').trim().slice(0, 120);
+  const body = String(req.body?.body || '').trim().slice(0, 5000);
+  const audience = String(req.body?.audience || 'all');
+  const isPublished = req.body?.isPublished !== false;
+  if (!title || !body || !['all','users','staff'].includes(audience)) {
+    res.status(400).json({ error: 'Enter a title, message, and valid audience.' }); return;
+  }
+  const result = db.prepare("UPDATE announcements SET title=?, body=?, audience=?, is_published=?, updated_at=datetime('now') WHERE id=?")
+    .run(title, body, audience, isPublished ? 1 : 0, id);
+  if (!result.changes) { res.status(404).json({ error: 'Announcement not found.' }); return; }
+  db.prepare('INSERT INTO audit_logs (id,actor_id,action,target_type,target_id,details_json) VALUES (?,?,?,?,?,?)')
+    .run(uuidv4(), req.user!.id, 'update_announcement', 'announcement', id, JSON.stringify({ title, audience, isPublished }));
+  res.json({ ok: true });
+});
+
+router.delete('/admin/announcements/:id', requireAuth, requireOwner, (req, res) => {
+  const id = String(req.params.id);
+  const result = db.prepare('DELETE FROM announcements WHERE id = ?').run(id);
+  if (!result.changes) { res.status(404).json({ error: 'Announcement not found.' }); return; }
+  db.prepare('INSERT INTO audit_logs (id,actor_id,action,target_type,target_id,details_json) VALUES (?,?,?,?,?,?)')
+    .run(uuidv4(), req.user!.id, 'delete_announcement', 'announcement', id, '{}');
+  res.json({ ok: true });
+});
+
 // --- ADMIN PANEL (Strict Server-Side Authorization) ---
 router.get('/admin/overview', requireAuth, requireAdmin, (_req, res) => {
   const stats = {
@@ -241,6 +314,11 @@ router.get('/admin/overview', requireAuth, requireAdmin, (_req, res) => {
     communities: (db.prepare('SELECT COUNT(*) as c FROM communities').get() as { c: number }).c,
     businesses: (db.prepare('SELECT COUNT(*) as c FROM businesses').get() as { c: number }).c,
     listings: (db.prepare('SELECT COUNT(*) as c FROM marketplace_listings').get() as { c: number }).c,
+    videos: (db.prepare("SELECT COUNT(*) as c FROM posts WHERE is_draft = 0 AND post_type = 'video'").get() as { c: number }).c,
+    shorts: (db.prepare("SELECT COUNT(*) as c FROM posts WHERE is_draft = 0 AND post_type = 'short'").get() as { c: number }).c,
+    stories: (db.prepare("SELECT COUNT(*) as c FROM stories WHERE expires_at > datetime('now') OR is_highlight = 1").get() as { c: number }).c,
+    active_users: (db.prepare("SELECT COUNT(DISTINCT user_id) as c FROM login_history WHERE status = 'success' AND created_at >= datetime('now', '-30 days')").get() as { c: number }).c,
+    new_users_7d: (db.prepare("SELECT COUNT(*) as c FROM users WHERE created_at >= datetime('now', '-7 days')").get() as { c: number }).c,
     pending_reports: (db.prepare("SELECT COUNT(*) as c FROM reports WHERE status = 'pending'").get() as { c: number }).c,
     escalated_tickets: (db.prepare("SELECT COUNT(*) as c FROM support_tickets WHERE status = 'escalated'").get() as { c: number }).c,
   };
@@ -331,6 +409,24 @@ router.delete('/admin/test-followers/:userId', requireAuth, requireOwner, (req, 
   db.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'user', ?, ?)")
     .run(uuidv4(), req.user!.id, 'clear_virtual_test_followers', targetUserId, JSON.stringify({ removed: target.test_follower_count }));
   res.json({ ok: true, username: target.username, removed: target.test_follower_count, test_followers: 0 });
+});
+
+router.post('/admin/users/:id/role', requireAuth, requireOwner, (req, res) => {
+  const targetId = String(req.params.id);
+  const role = String(req.body?.role || '');
+  if (!['user', 'moderator', 'admin'].includes(role)) {
+    res.status(400).json({ error: 'Choose user, moderator, or admin. Owner access cannot be delegated.' });
+    return;
+  }
+  const target = db.prepare('SELECT id, role, owner_badge FROM users WHERE id = ?').get(targetId) as { id: string; role: string; owner_badge: number } | undefined;
+  if (!target || target.role === 'owner' || target.owner_badge === 1 || targetId === req.user!.id) {
+    res.status(403).json({ error: 'The platform owner account cannot be changed here.' });
+    return;
+  }
+  db.prepare("UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?").run(role, targetId);
+  db.prepare('INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, \'user\', ?, ?)')
+    .run(uuidv4(), req.user!.id, 'change_user_role', targetId, JSON.stringify({ previousRole: target.role, role }));
+  res.json({ ok: true, role });
 });
 
 router.post('/admin/users/:id/status', requireAuth, requireStrictAdmin, (req, res) => {

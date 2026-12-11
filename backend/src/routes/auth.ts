@@ -578,6 +578,16 @@ router.post('/email-verification/send', requireAuth, async (req, res) => {
     return;
   }
 
+  const recentChallenge = db.prepare(`
+    SELECT id FROM email_verification_challenges
+    WHERE user_id = ? AND created_at >= datetime('now', '-60 seconds')
+    ORDER BY created_at DESC LIMIT 1
+  `).get(user.id);
+  if (recentChallenge) {
+    res.status(429).json({ error: 'Please wait 60 seconds before requesting another verification code.' });
+    return;
+  }
+
   try {
     const code = generateSixDigitCode();
     const challengeId = uuidv4();
@@ -592,6 +602,7 @@ router.post('/email-verification/send', requireAuth, async (req, res) => {
     await sendTwoFactorEmail(inputEmail, code);
     res.json({ challengeId, maskedEmail: maskEmail(inputEmail) });
   } catch (error) {
+    db.prepare('DELETE FROM email_verification_challenges WHERE user_id = ? AND consumed_at IS NULL').run(user.id);
     res.status(503).json({
       error: error instanceof Error ? error.message : 'Could not send the verification code.',
     });

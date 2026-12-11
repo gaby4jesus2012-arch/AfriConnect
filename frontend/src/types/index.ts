@@ -73,7 +73,7 @@ export interface Post {
   country_code: string;
   location_label: string;
   hashtags: string[];
-  media: Array<{ url: string; mimeType: string; name?: string }>;
+  media: Array<{ url: string; mimeType: string; name?: string; thumbnailUrl?: string }>;
   link_url: string;
   link_title: string;
   reactions: Record<string, number>;
@@ -124,6 +124,7 @@ export interface StoryItem {
   author_owner_badge: number;
   media_url: string;
   media_type: string;
+  session_id?: string;
   caption: string;
   bg_color: string;
   privacy: string;
