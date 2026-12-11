@@ -244,7 +244,7 @@ router.get('/admin/overview', requireAuth, requireAdmin, (_req, res) => {
     videos: (db.prepare("SELECT COUNT(*) as c FROM posts WHERE is_draft = 0 AND post_type = 'video'").get() as { c: number }).c,
     shorts: (db.prepare("SELECT COUNT(*) as c FROM posts WHERE is_draft = 0 AND post_type = 'short'").get() as { c: number }).c,
     stories: (db.prepare("SELECT COUNT(*) as c FROM stories WHERE expires_at > datetime('now') OR is_highlight = 1").get() as { c: number }).c,
-    active_users: (db.prepare("SELECT COUNT(*) as c FROM users WHERE status = 'active' AND last_seen_at >= datetime('now', '-30 days')").get() as { c: number }).c,
+    active_users: (db.prepare("SELECT COUNT(DISTINCT user_id) as c FROM login_history WHERE status = 'success' AND created_at >= datetime('now', '-30 days')").get() as { c: number }).c,
     new_users_7d: (db.prepare("SELECT COUNT(*) as c FROM users WHERE created_at >= datetime('now', '-7 days')").get() as { c: number }).c,
     pending_reports: (db.prepare("SELECT COUNT(*) as c FROM reports WHERE status = 'pending'").get() as { c: number }).c,
     escalated_tickets: (db.prepare("SELECT COUNT(*) as c FROM support_tickets WHERE status = 'escalated'").get() as { c: number }).c,
