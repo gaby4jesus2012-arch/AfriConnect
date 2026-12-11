@@ -33,6 +33,12 @@ export const ShortsPage: React.FC = () => {
   const [showComments, setShowComments] = useState(false);
   const [caption, setCaption] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
+  const [thumbnailUrl, setThumbnailUrl] = useState('');
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [frameTime, setFrameTime] = useState(0);
+  const [uploadingThumbnail, setUploadingThumbnail] = useState(false);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const thumbnailInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -188,12 +194,54 @@ export const ShortsPage: React.FC = () => {
     try {
       const result = await uploadFile(file);
       setVideoUrl(result.url);
+      setThumbnailUrl('');
+      setFrameTime(0);
+      setVideoDuration(0);
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : t('Video upload failed.'));
     } finally {
       setUploading(false);
       event.target.value = '';
     }
+  };
+
+  const captureThumbnail = async () => {
+    const video = previewVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setUploadError(t('Wait for the video preview to load before selecting a frame.'));
+      return;
+    }
+    setUploadingThumbnail(true);
+    setUploadError('');
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Could not prepare the thumbnail image.');
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('Could not capture this video frame.')), 'image/jpeg', 0.88));
+      const file = new File([blob], 'africonnect-short-thumbnail.jpg', { type: 'image/jpeg' });
+      const uploaded = await uploadFile(file);
+      setThumbnailUrl(uploaded.url);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : t('Could not capture a thumbnail. You can upload an image instead.'));
+    } finally { setUploadingThumbnail(false); }
+  };
+
+  const handleThumbnailUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setUploadError(t('Choose an image for the thumbnail.')); return; }
+    setUploadingThumbnail(true);
+    setUploadError('');
+    try {
+      const uploaded = await uploadFile(file);
+      setThumbnailUrl(uploaded.url);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : t('Thumbnail upload failed.'));
+    } finally { setUploadingThumbnail(false); }
   };
 
   const publishShort = async (event: React.FormEvent) => {
@@ -206,10 +254,10 @@ export const ShortsPage: React.FC = () => {
         body: JSON.stringify({
           content: caption,
           postType: 'short',
-          media: [{ url: videoUrl, mimeType: 'video', name: 'AfriShort' }],
+          media: [{ url: videoUrl, mimeType: 'video', name: 'AfriShort', ...(thumbnailUrl ? { thumbnailUrl } : {}) }],
         }),
       });
-      setCaption(''); setVideoUrl(''); setShowUpload(false);
+      setCaption(''); setVideoUrl(''); setThumbnailUrl(''); setVideoDuration(0); setFrameTime(0); setShowUpload(false);
       await loadShorts(result.post?.id);
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : t('Could not publish this short.'));
@@ -357,6 +405,7 @@ export const ShortsPage: React.FC = () => {
                 key={activeShort.id}
                 ref={videoRef}
                 src={activeShort.media[0].url}
+                poster={activeShort.media[0].thumbnailUrl || undefined}
                 className="afri-shorts-video"
                 autoPlay
                 muted={muted}
@@ -520,6 +569,20 @@ export const ShortsPage: React.FC = () => {
               <span className="text-xs font-medium block">{uploading ? t('Uploading...') : videoUrl ? `✓ ${t('Video ready')}` : t('Select a video file')}</span>
               <input type="file" accept="video/mp4,video/webm,video/quicktime,video/*" onChange={handleFile} className="sr-only" />
             </label>
+            {videoUrl && (
+              <div className="space-y-2 rounded-xl border border-slate-200 dark:border-slate-700 p-3">
+                <div className="text-xs font-semibold">{t('Choose your AfriShort thumbnail')}</div>
+                <video ref={previewVideoRef} src={videoUrl} controls playsInline preload="metadata" className="w-full max-h-56 rounded-lg bg-black" onLoadedMetadata={(event) => { setVideoDuration(event.currentTarget.duration || 0); setFrameTime(0); }} onSeeked={(event) => setFrameTime(event.currentTarget.currentTime)} />
+                <label className="block text-[11px] text-slate-500">{t('Scrub the timeline to the frame you want')} · {frameTime.toFixed(1)}s</label>
+                <input type="range" min="0" max={Math.max(0, videoDuration)} step="0.1" value={Math.min(frameTime, videoDuration || 0)} onChange={(event) => { const next = Number(event.target.value); setFrameTime(next); if (previewVideoRef.current) previewVideoRef.current.currentTime = next; }} className="w-full accent-emerald-600" />
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={!videoDuration || uploadingThumbnail} onClick={() => void captureThumbnail()} className="px-3 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50">{uploadingThumbnail ? t('Saving thumbnail…') : t('Use selected frame')}</button>
+                  <button type="button" disabled={uploadingThumbnail} onClick={() => thumbnailInputRef.current?.click()} className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold">{t('Upload thumbnail image')}</button>
+                  <input ref={thumbnailInputRef} type="file" accept="image/*" onChange={handleThumbnailUpload} className="hidden" />
+                </div>
+                {thumbnailUrl && <div className="flex items-center gap-3"><img src={thumbnailUrl} alt={t('AfriShort thumbnail preview')} className="w-20 h-28 rounded-lg object-cover border border-slate-200" /><span className="text-xs text-emerald-700 dark:text-emerald-300 font-semibold">{t('Thumbnail ready')}</span><button type="button" onClick={() => setThumbnailUrl('')} className="text-xs text-red-600">{t('Remove')}</button></div>}
+              </div>
+            )}
             {uploadError && <p role="alert" className="text-xs text-red-600">{uploadError}</p>}
             <textarea rows={3} value={caption} onChange={(event) => setCaption(event.target.value)} placeholder={t('Write a caption... #hashtags')} className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm" />
             <button type="submit" disabled={!videoUrl || uploading || busyAction === 'publish'} className="w-full py-2.5 rounded-xl bg-orange-600 text-white font-semibold text-sm disabled:opacity-50">{busyAction === 'publish' ? t('Publishing...') : t('Publish AfriShort')}</button>
