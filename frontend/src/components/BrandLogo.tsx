@@ -18,9 +18,9 @@ export const AfriConnectLogo: React.FC<LogoProps> = ({
   return (
     <div className="inline-flex items-center gap-2.5 select-none" role="img" aria-label="AfriConnect">
       <img
-        src="/africonnect-mark.svg"
+        src="/africonnect-mark.webp"
         width={dims}
-        height={dims}
+        height={Math.round(dims * 0.75)}
         alt=""
         aria-hidden="true"
         className="shrink-0 object-contain"
@@ -31,7 +31,7 @@ export const AfriConnectLogo: React.FC<LogoProps> = ({
           <span className="font-extrabold tracking-[-0.045em] text-[19px] sm:text-[21px]">
             <span className="text-emerald-800 dark:text-emerald-300">Afri</span><span className="text-orange-600 dark:text-orange-400">Connect</span>
           </span>
-          {(size === 'lg' || size === 'xl') && <span className="mt-1 text-[9px] tracking-[0.16em] uppercase font-bold text-slate-500 dark:text-slate-400">Connecting Africa. Connecting the World.</span>}
+          {(size === 'lg' || size === 'xl') && <span className="mt-1 text-[9px] tracking-[0.16em] uppercase font-bold text-slate-500 dark:text-slate-400">THE FUTURE OF CONNECTIVITY</span>}
         </span>
       )}
     </div>
