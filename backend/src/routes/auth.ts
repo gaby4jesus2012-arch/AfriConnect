@@ -205,7 +205,8 @@ router.post('/login', async (req, res) => {
     db.prepare("UPDATE users SET status = 'active' WHERE id = ?").run(user.id as string);
   }
 
-  if (Number(user.two_factor_enabled) === 1) {
+  // Temporary login bypass requested by the platform owner. Re-enable by setting ENABLE_TWO_FACTOR_LOGIN=true.
+  if (process.env.ENABLE_TWO_FACTOR_LOGIN === 'true' && Number(user.two_factor_enabled) === 1) {
     const email = String(user.two_factor_email || user.email || '').trim();
     if (!email) {
       res.status(400).json({ error: 'This account has 2FA enabled but no verification email is configured.' });
@@ -519,7 +520,8 @@ router.post('/google-callback', async (req, res) => {
       dbUser = db.prepare('SELECT * FROM users WHERE id = ?').get(dbUser.id as string) as Record<string, unknown>;
     }
 
-    if (Number(dbUser.two_factor_enabled) === 1) {
+    // Keep Google OAuth consistent with password login while the temporary bypass is active.
+    if (process.env.ENABLE_TWO_FACTOR_LOGIN === 'true' && Number(dbUser.two_factor_enabled) === 1) {
       const email = String(dbUser.two_factor_email || dbUser.email || '').trim();
       if (!email) {
         res.status(400).json({ error: 'This account has 2FA enabled but no verification email is configured.' });
