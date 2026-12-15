@@ -21,10 +21,6 @@ export const SettingsPage: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [passMsg, setPassMsg] = useState('');
   const [settingsMessage, setSettingsMessage] = useState('');
-  const [twoFactorEmail, setTwoFactorEmail] = useState('');
-  const [twoFactorChallenge, setTwoFactorChallenge] = useState<string | null>(null);
-  const [twoFactorCode, setTwoFactorCode] = useState('');
-  const [twoFactorBusy, setTwoFactorBusy] = useState(false);
 
 
   // Support Center
@@ -62,65 +58,6 @@ export const SettingsPage: React.FC = () => {
     if (tab === 'security') loadSecurity();
     if (tab === 'support') loadTickets();
   }, [tab]);
-
-  const startTwoFactor = async (enable: boolean) => {
-    setTwoFactorBusy(true);
-    setSettingsMessage('');
-    try {
-      const result = await apiFetch<{ challengeId: string; maskedEmail: string }>('/api/auth/toggle-2fa', {
-        method: 'POST',
-        body: JSON.stringify({ enable, email: enable ? twoFactorEmail : undefined }),
-      });
-      setTwoFactorChallenge(result.challengeId);
-      setTwoFactorCode('');
-      setSettingsMessage(`${t('Verification code sent to')} ${result.maskedEmail}`);
-    } catch (err) {
-      setSettingsMessage(err instanceof Error ? err.message : t('Could not send the verification code.'));
-    } finally {
-      setTwoFactorBusy(false);
-    }
-  };
-
-  const verifyTwoFactor = async () => {
-    if (!twoFactorChallenge || !/^\d{6}$/.test(twoFactorCode)) {
-      setSettingsMessage(t('Enter the six-digit verification code.'));
-      return;
-    }
-    setTwoFactorBusy(true);
-    setSettingsMessage('');
-    try {
-      const endpoint = user?.two_factor_enabled ? '/api/auth/2fa/disable/verify' : '/api/auth/2fa/setup/verify';
-      const result = await apiFetch<{ ok: boolean; user: any }>(endpoint, {
-        method: 'POST',
-        body: JSON.stringify({ challengeId: twoFactorChallenge, code: twoFactorCode }),
-      });
-      setUser((prev) => (prev ? { ...prev, ...result.user } : prev));
-      setTwoFactorChallenge(null);
-      setTwoFactorCode('');
-      setTwoFactorEmail('');
-      setSettingsMessage(t('Two-factor authentication updated.'));
-    } catch (err) {
-      setSettingsMessage(err instanceof Error ? err.message : t('Invalid or expired verification code.'));
-    } finally {
-      setTwoFactorBusy(false);
-    }
-  };
-
-  const resendTwoFactor = async () => {
-    if (!twoFactorChallenge) return;
-    setTwoFactorBusy(true);
-    try {
-      await apiFetch('/api/auth/2fa/resend', {
-        method: 'POST',
-        body: JSON.stringify({ challengeId: twoFactorChallenge }),
-      });
-      setSettingsMessage(t('A new verification code was sent.'));
-    } catch (err) {
-      setSettingsMessage(err instanceof Error ? err.message : t('Could not resend the verification code.'));
-    } finally {
-      setTwoFactorBusy(false);
-    }
-  };
 
   const submitTicket = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -341,62 +278,7 @@ export const SettingsPage: React.FC = () => {
 
       {tab === 'security' && (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5 text-xs">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between font-semibold">
-              <span>{t('Two-Factor Authentication (2FA)')}</span>
-              <span className={`px-2 py-1 rounded-full ${user?.two_factor_enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800'}`}>
-                {user?.two_factor_enabled ? t('Enabled') : t('Disabled')}
-              </span>
-            </div>
-
-            {!twoFactorChallenge && !user?.two_factor_enabled && (
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="email"
-                  value={twoFactorEmail}
-                  onChange={(event) => setTwoFactorEmail(event.target.value)}
-                  placeholder={t('Verification email')}
-                  className="flex-1 min-w-52 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent"
-                />
-                <button type="button" disabled={twoFactorBusy} onClick={() => void startTwoFactor(true)} className="px-4 py-2 rounded-xl bg-emerald-700 text-white font-semibold disabled:opacity-50">
-                  {t('Send verification code')}
-                </button>
-              </div>
-            )}
-
-            {!twoFactorChallenge && user?.two_factor_enabled && (
-              <button type="button" disabled={twoFactorBusy} onClick={() => void startTwoFactor(false)} className="px-4 py-2 rounded-xl border border-red-200 text-red-600 font-semibold disabled:opacity-50">
-                {t('Disable 2FA')}
-              </button>
-            )}
-
-            {twoFactorChallenge && (
-              <div className="rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/30 p-3 space-y-2">
-                <input
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={twoFactorCode}
-                  onChange={(event) => setTwoFactorCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="000000"
-                  className="w-full text-center tracking-[0.8em] text-lg font-bold px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
-                />
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={twoFactorBusy || twoFactorCode.length !== 6} onClick={() => void verifyTwoFactor()} className="flex-1 min-w-36 py-2 rounded-xl bg-emerald-700 text-white font-semibold disabled:opacity-50">
-                    {t('Verify code')}
-                  </button>
-                  <button type="button" disabled={twoFactorBusy} onClick={() => void resendTwoFactor()} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold disabled:opacity-50">
-                    {t('Resend code')}
-                  </button>
-                  <button type="button" onClick={() => { setTwoFactorChallenge(null); setTwoFactorCode(''); }} className="px-3 py-2 rounded-xl text-slate-500">
-                    {t('Cancel')}
-                  </button>
-                </div>
-              </div>
-            )}
-            {settingsMessage && <p role="status" className="text-xs text-slate-500">{settingsMessage}</p>}
-          </div>
-
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2">
             <h3 className="font-bold">{t('Change Password')}</h3>
             <div className="flex flex-wrap gap-2">
               <input type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} placeholder={t('Current password')} className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-transparent" />
