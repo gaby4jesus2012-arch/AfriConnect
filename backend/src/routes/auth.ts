@@ -205,29 +205,6 @@ router.post('/login', async (req, res) => {
     db.prepare("UPDATE users SET status = 'active' WHERE id = ?").run(user.id as string);
   }
 
-  if (Number(user.two_factor_enabled) === 1) {
-    const email = String(user.two_factor_email || user.email || '').trim();
-    if (!email) {
-      res.status(400).json({ error: 'This account has 2FA enabled but no verification email is configured.' });
-      return;
-    }
-    try {
-      const challenge = createTwoFactorChallenge(user.id as string, email, 'login');
-      await sendTwoFactorEmail(email, challenge.code);
-      res.json({
-        requires2fa: true,
-        challengeId: challenge.challengeId,
-        maskedEmail: maskEmail(email),
-      });
-      return;
-    } catch (error) {
-      res.status(503).json({
-        error: error instanceof Error ? error.message : 'Could not send the 2FA verification code.',
-      });
-      return;
-    }
-  }
-
   const sessionId = uuidv4();
   const token = signJwt({ userId: user.id as string, sessionId, role: user.role as string });
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
@@ -517,23 +494,6 @@ router.post('/google-callback', async (req, res) => {
       db.prepare("UPDATE users SET supabase_id = ? WHERE id = ? AND (supabase_id IS NULL OR supabase_id = '')")
         .run(supabaseId, dbUser.id as string);
       dbUser = db.prepare('SELECT * FROM users WHERE id = ?').get(dbUser.id as string) as Record<string, unknown>;
-    }
-
-    if (Number(dbUser.two_factor_enabled) === 1) {
-      const email = String(dbUser.two_factor_email || dbUser.email || '').trim();
-      if (!email) {
-        res.status(400).json({ error: 'This account has 2FA enabled but no verification email is configured.' });
-        return;
-      }
-      try {
-        const challenge = createTwoFactorChallenge(dbUser.id as string, email, 'login');
-        await sendTwoFactorEmail(email, challenge.code);
-        res.json({ requires2fa: true, challengeId: challenge.challengeId, maskedEmail: maskEmail(email) });
-        return;
-      } catch (error) {
-        res.status(503).json({ error: error instanceof Error ? error.message : 'Could not send the 2FA verification code.' });
-        return;
-      }
     }
 
     const sessionId = uuidv4();
